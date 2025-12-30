@@ -1,9 +1,49 @@
 * lsp-org-mode
 
-lsp server for org-mode using Emacs!
+A Language Server Protocol (LSP) implementation for Org-mode, powered by Emacs.
 
-* Usage
+This project brings the power of Emacs' org-mode parsing capabilities to any LSP-compatible editor, enabling syntax highlighting, code folding, table alignment, and more.
 
-** vscode-org-mode
+** Features
 
-See [[https://github.com/lsp-org-mode/vscode-org-mode][vscode-org-mode]] for more information.
+- *Semantic Tokens*: Full syntax highlighting through LSP semantic tokens
+- *Folding Ranges*: Collapse and expand org-mode headings
+- *Code Actions*: Context-aware actions like table alignment
+- *Completions*: Basic completion support
+- *Document Sync*: Incremental document synchronization
+
+** Requirements
+
+- Emacs 26.1 or later (with org-mode)
+- Python 3 (for LSP message parsing)
+
+** Installation
+
+Clone the repository and add the =bin= directory to your PATH:
+
+#+begin_src shell
+git clone https://github.com/lsp-org-mode/lsp-org-mode.git
+export PATH="$PATH:/path/to/lsp-org-mode/bin"
+#+end_src
+
+** Editor Integration
+
+*** VS Code
+
+See [[https://github.com/lsp-org-mode/vscode-org-mode][vscode-org-mode]] for the official VS Code extension.
+
+*** Other Editors
+
+Configure your editor's LSP client to use =lsp-org-mode= as the language server for =.org= files.
+
+** How It Works
+
+The server runs Emacs in batch mode to leverage org-mode's native parsing. Incoming LSP messages are processed through a Python wrapper that handles the JSON-RPC protocol, passing requests to Emacs for processing.
+
+** License
+
+GNU General Public License v3.0. See [[file:LICENSE][LICENSE]] for details.
+
+** Author
+
+Naoya Yamashita ([[mailto:conao3@gmail.com][conao3@gmail.com]])
