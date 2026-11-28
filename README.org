@@ -1,4 +1,12 @@
-* lsp-org-mode
+#+html: <p align="center"><img src="docs/assets/banner.png" alt="lsp-org-mode: A language server for Org-mode files, powered by Emacs" width="880"></p>
+
+#+html: <p align="center"><strong>A language server for Org-mode files, powered by Emacs</strong></p>
+
+#+html: <p align="center"><a href="https://elispore.conao3.com/?q=repo:conao3/lsp-org-mode"><img src="https://img.shields.io/static/v1?label=elispore&amp;message=lsp-org-mode&amp;color=c96442" alt="Elispore"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/conao3/lsp-org-mode" alt="License"></a> <a href="https://github.com/conao3/lsp-org-mode/stargazers"><img src="https://img.shields.io/github/stars/conao3/lsp-org-mode?style=flat" alt="GitHub stars"></a></p>
+
+#+html: <p align="center"><a href="#features">Features</a> | <a href="#installation">Installation</a> | <a href="#license">License</a></p>
+
+#+html: <h1>lsp-org-mode</h1>
 
 A Language Server Protocol (LSP) implementation for Org-mode, powered by Emacs.
 
