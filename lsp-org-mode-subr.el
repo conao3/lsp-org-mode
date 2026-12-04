@@ -26,6 +26,7 @@
 
 (require 'org)
 (require 'org-element)
+(require 'lsp-server-position)
 
 (defconst lsp-org-mode-subr--token-types
   ["keyword" "comment" "string" "function" "variable" "type"])
@@ -41,38 +42,10 @@
     (font-lock-function-name-face . 3) (font-lock-variable-name-face . 4)
     (font-lock-type-face . 5)))
 
-(defun lsp-org-mode-subr--utf16-length (start end)
-  "Count UTF-16 code units between START and END."
-  (/ (length (encode-coding-string
-              (buffer-substring-no-properties start end) 'utf-16le-unix))
-     2))
-
-(defun lsp-org-mode-subr--position-to-point (position)
-  "Convert an LSP POSITION to a buffer position."
-  (save-excursion
-    (goto-char (point-min))
-    (forward-line (plist-get position :line))
-    (let ((remaining (plist-get position :character))
-          (end (line-end-position)))
-      (while (and (> remaining 0) (< (point) end))
-        (setq remaining (- remaining (if (> (char-after) #xffff) 2 1)))
-        (forward-char))
-      (when (< remaining 0)
-        (error "Position splits a UTF-16 surrogate pair"))
-      (point))))
-
-(defun lsp-org-mode-subr--point-to-position (point)
-  "Convert POINT to a zero-based LSP position."
-  (save-excursion
-    (goto-char point)
-    (list :line (1- (line-number-at-pos))
-          :character (lsp-org-mode-subr--utf16-length
-                      (line-beginning-position) point))))
-
 (defun lsp-org-mode-subr--encode-range (start end)
   "Encode the range between START and END."
-  (list :start (lsp-org-mode-subr--point-to-position start)
-        :end (lsp-org-mode-subr--point-to-position end)))
+  (list :start (lsp-server-point-to-position start)
+        :end (lsp-server-point-to-position end)))
 
 (defun lsp-org-mode-subr--token-type (face)
   "Return the semantic token type for FACE, if any."
@@ -95,7 +68,7 @@
               (column 0))
           (while (< start limit)
             (let* ((end (next-single-property-change start 'face nil limit))
-                   (length (lsp-org-mode-subr--utf16-length start end))
+                   (length (lsp-server-utf16-length start end))
                    (type (lsp-org-mode-subr--token-type
                           (get-text-property start 'face))))
               (when type

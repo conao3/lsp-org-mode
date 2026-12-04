@@ -18,81 +18,27 @@
 ## You should have received a copy of the GNU General Public License
 ## along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-"""Bridge LSP byte framing to the batch Emacs line protocol."""
+"""Launch the Org server using the shared lsp-server.el transport."""
 
-import json
 import os
 from pathlib import Path
-import subprocess
-import sys
-
-
-def read_message(stream):
-    headers = {}
-    while True:
-        line = stream.readline()
-        if not line:
-            if headers:
-                raise EOFError("incomplete LSP headers")
-            return None
-        if line == b"\r\n":
-            break
-        name, value = line.split(b":", 1)
-        headers[name.lower()] = value.strip()
-    length = int(headers[b"content-length"])
-    if length < 0:
-        raise ValueError("invalid LSP Content-Length")
-    body = stream.read(length)
-    if len(body) != length:
-        raise EOFError("incomplete LSP message")
-    return body
-
-
-def write_message(message):
-    payload = json.dumps(message, ensure_ascii=False).encode("utf-8")
-    stream = sys.stdout.buffer
-    stream.write(f"Content-Length: {len(payload)}\r\n\r\n".encode("ascii"))
-    stream.write(payload)
-    stream.flush()
 
 
 def main():
     root = Path(__file__).resolve().parent.parent
-    command = [
-        os.environ.get("EMACS", "emacs"), "-Q", "--batch", "-L", str(root),
-        "-l", "lsp-org-mode", "-f", "lsp-org-mode--cli",
-    ]
-    with subprocess.Popen(
-        command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-    ) as server:
-        try:
-            while True:
-                body = read_message(sys.stdin.buffer)
-                if body is None:
-                    break
-                try:
-                    request = json.loads(body)
-                except (UnicodeDecodeError, ValueError):
-                    write_message({
-                        "jsonrpc": "2.0", "id": None,
-                        "error": {"code": -32700, "message": "Parse error"},
-                    })
-                    continue
-                # Escape non-ASCII and embedded newlines for Emacs's line reader.
-                server.stdin.write(json.dumps(request).encode("ascii") + b"\n")
-                server.stdin.flush()
-                reply = server.stdout.readline()
-                if not reply:
-                    return server.wait()
-                for message in json.loads(reply):
-                    write_message(message)
-        finally:
-            server.stdin.close()
-    return server.returncode
+    dependency = root / "vendor" / "lsp-server.el"
+    launcher = dependency / "bin" / "lsp-server-stdio"
+    if not launcher.is_file():
+        raise SystemExit(
+            "lsp-org-mode: run git submodule update --init from the repository"
+        )
+    os.execv(
+        launcher,
+        [str(launcher), os.environ.get("EMACS", "emacs"), "-Q", "--batch",
+         "-L", str(dependency), "-L", str(root),
+         "-l", "lsp-org-mode", "-f", "lsp-org-mode--cli"],
+    )
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except (EOFError, KeyError, OSError, ValueError) as error:
-        sys.exit(f"lsp-org-mode: {error}")
+    main()

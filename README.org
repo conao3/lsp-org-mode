@@ -23,17 +23,20 @@ This project brings the power of Emacs' org-mode parsing capabilities to any LSP
 
 ** Requirements
 
-- Emacs 26.1 or later (with org-mode)
-- Python 3.6 or later (for LSP message framing)
+- Emacs 27.1 or later with Org mode and native JSON support
+- Python 3.8 or later (for the shared LSP stdio launcher)
 
 ** Installation
 
 Clone the repository and add the =bin= directory to your PATH:
 
 #+begin_src shell
-git clone https://github.com/conao3/lsp-org-mode.git
+git clone --recurse-submodules https://github.com/conao3/lsp-org-mode.git
 export PATH="$PATH:/path/to/lsp-org-mode/bin"
 #+end_src
+
+For an existing checkout, run =git submodule update --init= after pulling
+to update the vendored [[https://github.com/conao3/lsp-server.el][lsp-server.el]] dependency.
 
 ** Editor Integration
 

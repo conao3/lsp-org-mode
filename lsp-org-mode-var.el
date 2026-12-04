@@ -27,8 +27,5 @@
 (defvar lsp-org-mode-var--buffers (make-hash-table :test #'equal)
   "Open Org document buffers keyed by their LSP URI.")
 
-(defvar lsp-org-mode-var--shutdown nil
-  "Whether the client requested shutdown.")
-
 (provide 'lsp-org-mode-var)
 ;;; lsp-org-mode-var.el ends here

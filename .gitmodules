@@ -1,0 +1,3 @@
+[submodule "vendor/lsp-server.el"]
+	path = vendor/lsp-server.el
+	url = https://github.com/conao3/lsp-server.el.git

@@ -31,6 +31,7 @@
 (require 'org-src)
 (require 'lsp-org-mode-var)
 (require 'lsp-org-mode-subr)
+(require 'lsp-server-position)
 
 (defun lsp-org-mode-method--initialize (params)
   "Return the capabilities supported by the client in PARAMS."
@@ -61,13 +62,7 @@
 (defun lsp-org-mode-method--shutdown (_params)
   "Release all open documents and accept shutdown."
   (maphash (lambda (_uri buffer) (kill-buffer buffer)) lsp-org-mode-var--buffers)
-  (clrhash lsp-org-mode-var--buffers)
-  (setq lsp-org-mode-var--shutdown t)
-  '(:result nil))
-
-(defun lsp-org-mode-method--exit (_params)
-  "Exit with an error unless the client requested shutdown."
-  (kill-emacs (if lsp-org-mode-var--shutdown 0 1)))
+  (clrhash lsp-org-mode-var--buffers))
 
 (defun lsp-org-mode-method--document-buffer (uri)
   "Return the open buffer for URI."
@@ -128,9 +123,9 @@
                  (text (lsp-org-mode-method--normalize-text
                         (plist-get change :text))))
              (if range
-                 (let ((start (lsp-org-mode-subr--position-to-point
+                 (let ((start (lsp-server-position-to-point
                                (plist-get range :start)))
-                       (end (lsp-org-mode-subr--position-to-point
+                       (end (lsp-server-position-to-point
                              (plist-get range :end))))
                    (delete-region start end)
                    (goto-char start))
@@ -191,7 +186,7 @@
         items)
     (with-current-buffer (lsp-org-mode-method--document-buffer uri)
       (save-excursion
-        (goto-char (lsp-org-mode-subr--position-to-point position))
+        (goto-char (lsp-server-position-to-point position))
         (let ((end (point)))
           (beginning-of-line)
           (when (and (looking-at "[ \t]*#\\+begin_src[ \t]+")
@@ -229,7 +224,7 @@
          (position (plist-get (plist-get params :range) :start)))
     (with-current-buffer buffer
       (save-excursion
-        (goto-char (lsp-org-mode-subr--position-to-point position))
+        (goto-char (lsp-server-position-to-point position))
         (list :result
               (if (org-element-lineage (org-element-context) '(table) t)
                   (vector (list :title "Align table"
@@ -246,7 +241,7 @@
       (error "Unknown Org code action"))
     (with-current-buffer (lsp-org-mode-method--document-buffer uri)
       (save-excursion
-        (goto-char (lsp-org-mode-subr--position-to-point position))
+        (goto-char (lsp-server-position-to-point position))
         (unless (org-element-lineage (org-element-context) '(table) t)
           (error "The Org table is no longer at this position"))
         (let* ((start (org-table-begin))

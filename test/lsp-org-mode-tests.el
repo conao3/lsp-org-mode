@@ -15,7 +15,6 @@
   "Open an Org document containing TEXT and evaluate BODY."
   (declare (indent 1))
   `(let ((lsp-org-mode-var--buffers (make-hash-table :test #'equal))
-         (lsp-org-mode-var--shutdown nil)
          (document '(:uri "file:///test.org")))
      (unwind-protect
          (progn
@@ -27,10 +26,10 @@
 (ert-deftest lsp-org-mode-test-utf16 ()
   (with-temp-buffer
     (insert "\t日🌱a\né")
-    (should (equal (lsp-org-mode-subr--point-to-position 4)
+    (should (equal (lsp-server-point-to-position 4)
                    '(:line 0 :character 4)))
-    (should (= (lsp-org-mode-subr--position-to-point '(:line 0 :character 4)) 4))
-    (should-error (lsp-org-mode-subr--position-to-point '(:line 0 :character 3)))))
+    (should (= (lsp-server-position-to-point '(:line 0 :character 4)) 4))
+    (should-error (lsp-server-position-to-point '(:line 0 :character 3)))))
 
 (ert-deftest lsp-org-mode-test-document-lifecycle ()
   (lsp-org-mode-tests--with-document "日🌱abc\r\nnext"
