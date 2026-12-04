@@ -55,7 +55,7 @@
   - [ ] textDocument/moniker
   - [X] textDocument/completion
   - [X] completionItem/resolve
-  - [ ] textDocument/publishDiagnostics
+  - [X] textDocument/publishDiagnostics
   - [ ] textDocument/diagnostic.
   - [ ] workspace/diagnostic.
   - [ ] workspace/diagnostic/refresh

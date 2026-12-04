@@ -52,6 +52,8 @@
 (defun lsp-org-mode-json-encode (obj)
   "Encode OBJ to JSON string."
   (cond
+   ((vectorp obj)
+    (format "[%s]" (mapconcat #'lsp-org-mode-json-encode obj ",")))
    ((atom obj) (lsp-org-mode-json-encode--atom obj))
    ((listp obj) (lsp-org-mode-json-encode--list obj))))
 

@@ -27,194 +27,241 @@
 (require 'cl-lib)
 (require 'org)
 (require 'org-element)
+(require 'org-lint)
+(require 'org-src)
 (require 'lsp-org-mode-var)
 (require 'lsp-org-mode-subr)
 
 (defun lsp-org-mode-method--initialize (params)
-  "Method `initialize` with PARAMS."
-  (setq lsp-org-mode-var--initialize-params params)
-
-  (setq lsp-org-mode-var--semantic-tokens
-        (lsp-org-mode-subr--plist-get params
-          (:capabilities :textDocument :semanticTokens :tokenTypes)))
-
-  `( :result
-     ( :capabilities
-       ( :textDocumentSync 2            ; Incremental
-         :completionProvider :json-empty-object
-         :codeActionProvider
-         ( :resolveProvider t)
-         :foldingRangeProvider t
-         :semanticTokensProvider
-         ( :legend
-           ( :tokenTypes ,lsp-org-mode-var--semantic-tokens)
-           :range :json-false
-           :full t)))))
+  "Return the capabilities supported by the client in PARAMS."
+  (let ((capabilities
+         '(:textDocumentSync (:openClose t :change 2)
+           :completionProvider (:triggerCharacters [" "])
+           :codeActionProvider (:resolveProvider t)
+           :foldingRangeProvider t)))
+    (when (plist-member (plist-get (plist-get params :capabilities) :textDocument)
+                        :semanticTokens)
+      (setq capabilities
+            (append capabilities
+                    (list :semanticTokensProvider
+                          (list :legend
+                                (list :tokenTypes lsp-org-mode-subr--token-types
+                                      :tokenModifiers [])
+                                :full t)))))
+    (list :result (list :capabilities capabilities))))
 
 (defun lsp-org-mode-method--initialized (_params)
-  "Method `initialized` with PARAMS."
+  "Accept the client's initialized notification."
   nil)
 
-(defun lsp-org-mode-method--$/setTrace (params)
-  "Method `$/setTrace` with PARAMS."
-  (setf (plist-get lsp-org-mode-var--initialize-params :tarce) (plist-get params :value))
+(defun lsp-org-mode-method--$/setTrace (_params)
+  "Accept a new trace setting."
   nil)
 
 (defun lsp-org-mode-method--shutdown (_params)
-  "Method `shutdown` with PARAMS."
-  `( :result nil))
+  "Release all open documents and accept shutdown."
+  (maphash (lambda (_uri buffer) (kill-buffer buffer)) lsp-org-mode-var--buffers)
+  (clrhash lsp-org-mode-var--buffers)
+  (setq lsp-org-mode-var--shutdown t)
+  '(:result nil))
 
 (defun lsp-org-mode-method--exit (_params)
-  "Method `exit` with PARAMS."
-  (kill-emacs)
-  nil)
+  "Exit with an error unless the client requested shutdown."
+  (kill-emacs (if lsp-org-mode-var--shutdown 0 1)))
+
+(defun lsp-org-mode-method--document-buffer (uri)
+  "Return the open buffer for URI."
+  (or (gethash uri lsp-org-mode-var--buffers)
+      (error "Document is not open: %s" uri)))
+
+(defun lsp-org-mode-method--normalize-text (text)
+  "Normalize line endings in TEXT for Org parsing."
+  (replace-regexp-in-string "\r\n?" "\n" text t t))
+
+(defun lsp-org-mode-method--publish-diagnostics (uri diagnostics)
+  "Build a notification for DIAGNOSTICS in URI."
+  (list (list :jsonrpc "2.0" :method "textDocument/publishDiagnostics"
+              :params (list :uri uri :diagnostics diagnostics))))
+
+(defun lsp-org-mode-method--diagnostics (uri)
+  "Return Org block diagnostics for URI from the current buffer."
+  (let ((reports (append (save-excursion
+                           (goto-char (point-min))
+                           (org-lint-invalid-block nil))
+                         (org-lint-missing-language-in-src-block
+                          (org-element-parse-buffer)))))
+    (lsp-org-mode-method--publish-diagnostics
+     uri
+     (vconcat
+      (mapcar (lambda (report)
+                (save-excursion
+                  (goto-char (car report))
+                  (list :range (lsp-org-mode-subr--encode-range
+                                (line-beginning-position) (line-end-position))
+                        :severity 2 :source "Org" :message (cadr report))))
+              reports)))))
 
 (defun lsp-org-mode-method--textDocument/didOpen (params)
-  "Method `textDocument/didOpen` with PARAMS."
-  (let* ((text-document (plist-get params :textDocument))
-         (uri (plist-get text-document :uri))
-         (text (plist-get text-document :text))
-         (buf (generate-new-buffer (format "*lsp-org-mode* - %s" uri))))
-    (with-current-buffer buf
-      (org-mode)
-      (insert text))
-    (setf (plist-get lsp-org-mode-var--buffers-plist uri 'string=) buf))
-  nil)
+  "Open the Org document described by PARAMS."
+  (let* ((document (plist-get params :textDocument))
+         (uri (plist-get document :uri))
+         (text (lsp-org-mode-method--normalize-text (plist-get document :text)))
+         (buffer (or (gethash uri lsp-org-mode-var--buffers)
+                     (generate-new-buffer (format " *lsp-org-mode: %s*" uri)))))
+    (puthash uri buffer lsp-org-mode-var--buffers)
+    (with-current-buffer buffer
+      (erase-buffer)
+      (insert text)
+      (unless (derived-mode-p 'org-mode)
+        (org-mode)
+        (buffer-disable-undo))
+      (lsp-org-mode-method--diagnostics uri))))
 
 (defun lsp-org-mode-method--textDocument/didChange (params)
-  "Method `textDocument/didChange` with PARAMS."
-  (let* ((text-document (plist-get params :textDocument))
-         (uri (plist-get text-document :uri))
-         (content-changes (plist-get params :contentChanges))
-         (buf (plist-get lsp-org-mode-var--buffers-plist uri 'string=)))
-    (unless buf
-      (error "Buffer not found for uri: %s" uri))
-    (dolist (change content-changes)
-      (let* ((range (plist-get change :range))
-             (range-start (plist-get range :start))
-             (range-start-line (plist-get range-start :line))
-             (range-start-character (plist-get range-start :character))
-             (range-length (plist-get change :rangeLength))
-             (text (plist-get change :text)))
-        (with-current-buffer buf
-          (save-excursion
-            (lsp-org-mode-subr--move-line-col range-start-line range-start-character)
-            (delete-char range-length)
-            (insert text)))))
-    (message
-     "%s"
-     (with-current-buffer buf
-       (buffer-substring-no-properties (point-min) (point-max)))))
-  nil)
+  "Apply the edits described by PARAMS in their given order."
+  (let ((uri (plist-get (plist-get params :textDocument) :uri)))
+    (with-current-buffer (lsp-org-mode-method--document-buffer uri)
+      (atomic-change-group
+        (mapc
+         (lambda (change)
+           (let ((range (plist-get change :range))
+                 (text (lsp-org-mode-method--normalize-text
+                        (plist-get change :text))))
+             (if range
+                 (let ((start (lsp-org-mode-subr--position-to-point
+                               (plist-get range :start)))
+                       (end (lsp-org-mode-subr--position-to-point
+                             (plist-get range :end))))
+                   (delete-region start end)
+                   (goto-char start))
+               (erase-buffer))
+             (insert text)))
+         (plist-get params :contentChanges)))
+      (lsp-org-mode-method--diagnostics uri))))
 
 (defun lsp-org-mode-method--textDocument/willSave (_params)
-  "Method `textDocument/willSave` with PARAMS."
+  "Accept the client's will-save notification."
   nil)
 
 (defun lsp-org-mode-method--textDocument/willSaveWaitUntil (_params)
-  "Method `textDocument/willSaveWaitUntil` with PARAMS."
-  nil)
+  "Return an empty list of edits before saving."
+  '(:result []))
 
 (defun lsp-org-mode-method--textDocument/didSave (_params)
-  "Method `textDocument/didSave` with PARAMS."
+  "Accept the client's did-save notification."
   nil)
 
 (defun lsp-org-mode-method--textDocument/didClose (params)
-  "Method `textDocument/didClose` with PARAMS."
-  (let ((uri (plist-get params :uri)))
-    (setf (plist-get lsp-org-mode-var--buffers-plist uri 'string=) nil))
-  nil)
+  "Close the document described by PARAMS and clear its diagnostics."
+  (let* ((uri (plist-get (plist-get params :textDocument) :uri))
+         (buffer (gethash uri lsp-org-mode-var--buffers)))
+    (when buffer
+      (kill-buffer buffer)
+      (remhash uri lsp-org-mode-var--buffers)
+      (lsp-org-mode-method--publish-diagnostics uri []))))
 
 (defun lsp-org-mode-method--textDocument/foldingRange (params)
-  "Method `textDocument/foldingRange` with PARAMS."
-  (let* ((uri (lsp-org-mode-subr--plist-get params (:textDocument :uri)))
-         (buf (plist-get lsp-org-mode-var--buffers-plist uri 'string=))
-         (trees (lsp-org-mode-subr--buffer-tree-range buf)))
-    `( :result
-       ,(mapcar
-         (lambda (elm)
-           `( :startLine ,(1- (nth 1 elm)) :endLine ,(1- (nth 2 elm))))
-         trees))))
+  "Return Org folds for the document in PARAMS."
+  (let ((uri (plist-get (plist-get params :textDocument) :uri)))
+    (with-current-buffer (lsp-org-mode-method--document-buffer uri)
+      (list :result (lsp-org-mode-subr--folding-ranges)))))
 
 (defun lsp-org-mode-method--textDocument/semanticTokens/full (params)
-  "Method `textDocument/semanticTokens/full` with PARAMS."
-  (let* ((uri (lsp-org-mode-subr--plist-get params (:textDocument :uri)))
-         (buf (plist-get lsp-org-mode-var--buffers-plist uri 'string=))
-         (tokens (with-current-buffer buf
-                   (lsp-org-mode-subr--ensure-fontified)
-                   (lsp-org-mode-subr--encode-tokens
-                    (lsp-org-mode-subr--buffer-tokens)))))
-    `( :result
-       ( :data
-         ,(mapcan
-           (lambda (elm)
-             (list (nth 1 elm) (nth 2 elm) (nth 3 elm) 0 0))
-           tokens)))))
+  "Return semantic tokens for the document in PARAMS."
+  (let ((uri (plist-get (plist-get params :textDocument) :uri)))
+    (with-current-buffer (lsp-org-mode-method--document-buffer uri)
+      (list :result (list :data (lsp-org-mode-subr--semantic-tokens))))))
 
-(defun lsp-org-mode-method--textDocument/completion (_params)
-  "Method `textDocument/completion` with PARAMS."
-  `( :result
-     ( :isIncomplete :json-false
-       :items
-       (( :label "test1"
-          :kind 1)
-        ( :label "test2"
-          :kind 1)))))
+(defun lsp-org-mode-method--source-languages ()
+  "Return source languages known to Org."
+  (let* ((custom-type (get 'org-babel-load-languages 'custom-type))
+         (choices (cdr (plist-get (cdr custom-type) :key-type))))
+    (delete-dups
+     (append (mapcar #'car org-src-lang-modes)
+             (mapcar (lambda (entry) (symbol-name (car entry)))
+                     org-babel-load-languages)
+             (mapcar (lambda (choice) (symbol-name (car (last choice))))
+                     choices)))))
+
+(defun lsp-org-mode-method--textDocument/completion (params)
+  "Return source block language completions at the position in PARAMS."
+  (let ((uri (plist-get (plist-get params :textDocument) :uri))
+        (position (plist-get params :position))
+        (case-fold-search t)
+        items)
+    (with-current-buffer (lsp-org-mode-method--document-buffer uri)
+      (save-excursion
+        (goto-char (lsp-org-mode-subr--position-to-point position))
+        (let ((end (point)))
+          (beginning-of-line)
+          (when (and (looking-at "[ \t]*#\\+begin_src[ \t]+")
+                     (<= (match-end 0) end)
+                     (save-match-data
+                       (let ((element (org-element-at-point)))
+                         (or (not (memq (org-element-type element)
+                                        '(src-block example-block comment-block
+                                          export-block verse-block)))
+                             (= (point) (org-element-property
+                                         :post-affiliated element))))))
+            (goto-char (match-end 0))
+            (let* ((start (point))
+                   (prefix (buffer-substring-no-properties start end)))
+              (skip-chars-forward "^ \t\n")
+              (unless (string-match-p "[ \t\n]" prefix)
+                (dolist (language (lsp-org-mode-method--source-languages))
+                  (when (string-prefix-p prefix language t)
+                    (push (list :label language :kind 14
+                                :textEdit
+                                (list :range (lsp-org-mode-subr--encode-range
+                                              start (max end (point)))
+                                      :newText language))
+                          items)))))))))
+    (list :result (list :isIncomplete :json-false :items (vconcat (nreverse items))))))
 
 (defun lsp-org-mode-method--completionItem/resolve (params)
-  "Method `completionItem/resolve` with PARAMS."
-  `( :result
-     ,params))
+  "Return the completion item PARAMS."
+  (list :result params))
 
 (defun lsp-org-mode-method--textDocument/codeAction (params)
-  "Method `textDocument/codeAction` with PARAMS."
-  (let* ((uri (lsp-org-mode-subr--plist-get params (:textDocument :uri)))
-         (buf (plist-get lsp-org-mode-var--buffers-plist uri 'string=))
-         (line (lsp-org-mode-subr--plist-get params (:range :start :line)))
-         (col (lsp-org-mode-subr--plist-get params (:range :start :character)))
-         (context (with-current-buffer buf
-                    (save-excursion
-                      (lsp-org-mode-subr--move-line-col line col)
-                      (org-element-lineage (org-element-context) '(table)))))
-         (type (org-element-type context))
-         (data `( :textDocument (:uri ,uri)
-                  :range (:start (:line ,line :character ,col))))
-         res)
-    (pcase type
-      (`table
-       (push `( :title "Align table" :data ,data) res)))
-    `( :result ,res)))
+  "Offer table alignment at the start of the range in PARAMS."
+  (let* ((uri (plist-get (plist-get params :textDocument) :uri))
+         (buffer (lsp-org-mode-method--document-buffer uri))
+         (position (plist-get (plist-get params :range) :start)))
+    (with-current-buffer buffer
+      (save-excursion
+        (goto-char (lsp-org-mode-subr--position-to-point position))
+        (list :result
+              (if (org-element-lineage (org-element-context) '(table) t)
+                  (vector (list :title "Align table"
+                                :data (list :textDocument (list :uri uri)
+                                            :range (list :start position))))
+                []))))))
 
 (defun lsp-org-mode-method--codeAction/resolve (params)
-  "Method `codeAction/resolve` with PARAMS."
-  (let* ((uri (lsp-org-mode-subr--plist-get params (:data :textDocument :uri)))
-         (buf (plist-get lsp-org-mode-var--buffers-plist uri 'string=))
-         (line (lsp-org-mode-subr--plist-get params (:data :range :start :line)))
-         (col (lsp-org-mode-subr--plist-get params (:data :range :start :character)))
-         (title (lsp-org-mode-subr--plist-get params (:title)))
-         edit)
-    (pcase title
-      ("Align table"
-       (let (before-range before-encode-range before-text after-text)
-         (with-current-buffer buf
-           (save-excursion
-             (lsp-org-mode-subr--move-line-col line col)
-             (setq before-range (list (org-table-begin) (org-table-end)))
-             (setq before-encode-range (apply 'lsp-org-mode-subr--encode-range before-range))
-             (setq before-text (buffer-substring-no-properties (nth 0 before-range) (nth 1 before-range)))
-             (org-table-align)
-             (setq after-text (buffer-substring-no-properties (org-table-begin) (org-table-end)))
-
-             ;; Realy???  Why should I restore buffer?
-             (delete-region (org-table-begin) (org-table-end))
-             (insert before-text)))
-         (setq edit
-               `( :changes
-                  (,(intern (concat ":" uri))
-                   (( :range ,before-encode-range
-                      :newText ,after-text))))))))
-    `( :result
-       ( :title ,title :edit ,edit))))
+  "Resolve the table alignment action in PARAMS."
+  (let* ((data (plist-get params :data))
+         (uri (plist-get (plist-get data :textDocument) :uri))
+         (position (plist-get (plist-get data :range) :start)))
+    (unless (equal (plist-get params :title) "Align table")
+      (error "Unknown Org code action"))
+    (with-current-buffer (lsp-org-mode-method--document-buffer uri)
+      (save-excursion
+        (goto-char (lsp-org-mode-subr--position-to-point position))
+        (unless (org-element-lineage (org-element-context) '(table) t)
+          (error "The Org table is no longer at this position"))
+        (let* ((start (org-table-begin))
+               (end (org-table-end))
+               (range (lsp-org-mode-subr--encode-range start end))
+               (table (buffer-substring-no-properties start end))
+               (changes (make-hash-table :test #'equal))
+               (aligned (with-temp-buffer
+                          (org-mode)
+                          (insert table)
+                          (goto-char (point-min))
+                          (org-table-align)
+                          (buffer-substring-no-properties (point-min) (point-max)))))
+          (puthash uri (vector (list :range range :newText aligned)) changes)
+          (list :result (plist-put params :edit (list :changes changes))))))))
 
 (provide 'lsp-org-mode-method)
 ;;; lsp-org-mode-method.el ends here

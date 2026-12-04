@@ -14,23 +14,24 @@ This project brings the power of Emacs' org-mode parsing capabilities to any LSP
 
 ** Features
 
-- *Semantic Tokens*: Full syntax highlighting through LSP semantic tokens
-- *Folding Ranges*: Collapse and expand org-mode headings
-- *Code Actions*: Context-aware actions like table alignment
-- *Completions*: Basic completion support
-- *Document Sync*: Incremental document synchronization
+- *Semantic Tokens*: Highlight Org syntax and supported source block faces
+- *Folding Ranges*: Collapse Org headings and source blocks
+- *Code Actions*: Align Org tables
+- *Completions*: Complete language names in =#+begin_src= headers
+- *Diagnostics*: Report malformed blocks and missing source languages
+- *Document Sync*: Apply full and incremental changes using UTF-16 positions
 
 ** Requirements
 
 - Emacs 26.1 or later (with org-mode)
-- Python 3 (for LSP message parsing)
+- Python 3.6 or later (for LSP message framing)
 
 ** Installation
 
 Clone the repository and add the =bin= directory to your PATH:
 
 #+begin_src shell
-git clone https://github.com/lsp-org-mode/lsp-org-mode.git
+git clone https://github.com/conao3/lsp-org-mode.git
 export PATH="$PATH:/path/to/lsp-org-mode/bin"
 #+end_src
 
@@ -40,13 +41,36 @@ export PATH="$PATH:/path/to/lsp-org-mode/bin"
 
 See [[https://github.com/lsp-org-mode/vscode-org-mode][vscode-org-mode]] for the official VS Code extension.
 
+*** Emacs
+
+Register the executable as an Org language server in Eglot and run =M-x eglot=
+in an Org file:
+
+#+begin_src emacs-lisp
+(with-eval-after-load 'eglot
+  (add-to-list 'eglot-server-programs
+               '(org-mode . ("/path/to/lsp-org-mode/bin/lsp-org-mode"))))
+#+end_src
+
+Use =completion-at-point= on source block headers and Flymake to view Org
+diagnostics. Org's =C-c '= opens the source edit buffer. Language-specific
+diagnostics and completion in the block body come from the major mode or a
+language server configured for that language.
+
 *** Other Editors
 
 Configure your editor's LSP client to use =lsp-org-mode= as the language server for =.org= files.
 
 ** How It Works
 
-The server runs Emacs in batch mode to leverage org-mode's native parsing. Incoming LSP messages are processed through a Python wrapper that handles the JSON-RPC protocol, passing requests to Emacs for processing.
+The launcher forwards JSON-RPC messages to batch Emacs, which uses the Org
+version bundled with that Emacs. Set =EMACS= to an alternate executable to
+choose a different installation.
+
+** Development
+
+Run =make check= to check docstrings, byte-compile, and run the Elisp and
+stdio protocol tests. Run =make clean= before switching Emacs versions.
 
 ** License
 
