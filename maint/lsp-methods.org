@@ -42,7 +42,7 @@
   - [ ] workspace/codeLens/refresh
   - [X] textDocument/foldingRange
   - [ ] textDocument/selectionRange
-  - [ ] textDocument/documentSymbol
+  - [X] textDocument/documentSymbol
   - [X] textDocument/semanticTokens/full
   - [ ] textDocument/semanticTokens/full/delta
   - [ ] textDocument/semanticTokens/range

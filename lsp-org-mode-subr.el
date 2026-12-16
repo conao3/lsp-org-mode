@@ -26,6 +26,7 @@
 
 (require 'org)
 (require 'org-element)
+(require 'subr-x)
 (require 'lsp-server-position)
 
 (defconst lsp-org-mode-subr--token-types
@@ -86,20 +87,79 @@
         (setq line (1+ line)))
       (vconcat (nreverse tokens)))))
 
+(defun lsp-org-mode-subr--element-start (element)
+  "Return the start of ELEMENT after any affiliated keywords."
+  (or (org-element-property :post-affiliated element)
+      (org-element-property :begin element)))
+
+(defun lsp-org-mode-subr--element-end (element)
+  "Return the end of the last content line in ELEMENT.
+Exclude blank lines after ELEMENT, including an empty final line at EOF."
+  (save-excursion
+    (goto-char (org-element-property :end element))
+    (skip-chars-backward " \t\n" (lsp-org-mode-subr--element-start element))
+    (line-end-position)))
+
 (defun lsp-org-mode-subr--folding-ranges ()
-  "Return multiline heading and source block ranges in the current buffer."
+  "Return multiline Org heading, block and drawer folds in the current buffer."
   (vconcat
-   (org-element-map (org-element-parse-buffer) '(headline src-block)
+   (org-element-map (org-element-parse-buffer)
+       '(headline src-block center-block comment-block dynamic-block example-block
+         export-block quote-block special-block verse-block drawer property-drawer)
      (lambda (element)
-       (let ((start (1- (line-number-at-pos
-                         (or (org-element-property :post-affiliated element)
-                             (org-element-property :begin element)))))
-             (end (save-excursion
-                    (goto-char (org-element-property :end element))
-                    (skip-chars-backward " \t\n")
-                    (1- (line-number-at-pos)))))
+       (let ((start (1- (line-number-at-pos (lsp-org-mode-subr--element-start element))))
+             (end (1- (line-number-at-pos (lsp-org-mode-subr--element-end element)))))
          (when (< start end)
            (list :startLine start :endLine end)))))))
+
+(defun lsp-org-mode-subr--heading-name (heading)
+  "Return the title of HEADING, with a label for an empty title."
+  (let ((title (org-element-property :raw-value heading)))
+    (if (string-empty-p title) "(untitled)" title)))
+
+(defun lsp-org-mode-subr--heading-selection (heading)
+  "Return the selection range for the title of HEADING."
+  (save-excursion
+    (goto-char (org-element-property :begin heading))
+    (if (and (looking-at org-complex-heading-regexp) (match-beginning 4))
+        (lsp-org-mode-subr--encode-range (match-beginning 4) (match-end 4))
+      (lsp-org-mode-subr--encode-range (point) (line-end-position)))))
+
+(defun lsp-org-mode-subr--hierarchical-symbols (tree)
+  "Return document symbols for the direct headings in TREE."
+  (vconcat
+   (delq nil
+         (mapcar
+          (lambda (heading)
+            (when (eq (org-element-type heading) 'headline)
+              (let ((children (lsp-org-mode-subr--hierarchical-symbols heading)))
+                (append
+                 (list :name (lsp-org-mode-subr--heading-name heading)
+                       :kind 2
+                       :range (lsp-org-mode-subr--encode-range
+                               (org-element-property :begin heading)
+                               (lsp-org-mode-subr--element-end heading))
+                       :selectionRange (lsp-org-mode-subr--heading-selection heading))
+                 (unless (zerop (length children))
+                   (list :children children))))))
+          (org-element-contents tree)))))
+
+(defun lsp-org-mode-subr--document-symbols (uri hierarchical)
+  "Return Org heading symbols for URI.
+When HIERARCHICAL is non-nil, nest symbols by their outline structure."
+  (let ((tree (org-element-parse-buffer)))
+    (if hierarchical
+        (lsp-org-mode-subr--hierarchical-symbols tree)
+      (vconcat
+       (org-element-map tree 'headline
+         (lambda (heading)
+           (let ((parent (org-element-lineage heading '(headline))))
+             (append
+              (list :name (lsp-org-mode-subr--heading-name heading)
+                    :kind 2
+                    :location (list :uri uri :range (lsp-org-mode-subr--heading-selection heading)))
+              (when parent
+                (list :containerName (lsp-org-mode-subr--heading-name parent)))))))))))
 
 (provide 'lsp-org-mode-subr)
 ;;; lsp-org-mode-subr.el ends here

@@ -27,5 +27,8 @@
 (defvar lsp-org-mode-var--buffers (make-hash-table :test #'equal)
   "Open Org document buffers keyed by their LSP URI.")
 
+(defvar lsp-org-mode-var--hierarchical-symbols nil
+  "Whether the client accepts hierarchical document symbols.")
+
 (provide 'lsp-org-mode-var)
 ;;; lsp-org-mode-var.el ends here

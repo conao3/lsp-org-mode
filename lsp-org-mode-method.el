@@ -35,13 +35,17 @@
 
 (defun lsp-org-mode-method--initialize (params)
   "Return the capabilities supported by the client in PARAMS."
-  (let ((capabilities
+  (let ((client (plist-get (plist-get params :capabilities) :textDocument))
+        (capabilities
          '(:textDocumentSync (:openClose t :change 2)
            :completionProvider (:triggerCharacters [" "])
            :codeActionProvider (:resolveProvider t)
-           :foldingRangeProvider t)))
-    (when (plist-member (plist-get (plist-get params :capabilities) :textDocument)
-                        :semanticTokens)
+           :foldingRangeProvider t
+           :documentSymbolProvider t)))
+    (setq lsp-org-mode-var--hierarchical-symbols
+          (eq t (plist-get (plist-get client :documentSymbol)
+                           :hierarchicalDocumentSymbolSupport)))
+    (when (plist-member client :semanticTokens)
       (setq capabilities
             (append capabilities
                     (list :semanticTokensProvider
@@ -61,13 +65,18 @@
 
 (defun lsp-org-mode-method--shutdown (_params)
   "Release all open documents and accept shutdown."
-  (maphash (lambda (_uri buffer) (kill-buffer buffer)) lsp-org-mode-var--buffers)
+  (maphash (lambda (_uri buffer)
+             (when (buffer-live-p buffer)
+               (kill-buffer buffer)))
+           lsp-org-mode-var--buffers)
   (clrhash lsp-org-mode-var--buffers))
 
 (defun lsp-org-mode-method--document-buffer (uri)
   "Return the open buffer for URI."
-  (or (gethash uri lsp-org-mode-var--buffers)
-      (error "Document is not open: %s" uri)))
+  (let ((buffer (gethash uri lsp-org-mode-var--buffers)))
+    (unless (buffer-live-p buffer)
+      (error "Document is not open: %s" uri))
+    buffer))
 
 (defun lsp-org-mode-method--normalize-text (text)
   "Normalize line endings in TEXT for Org parsing."
@@ -101,16 +110,22 @@
   (let* ((document (plist-get params :textDocument))
          (uri (plist-get document :uri))
          (text (lsp-org-mode-method--normalize-text (plist-get document :text)))
-         (buffer (or (gethash uri lsp-org-mode-var--buffers)
-                     (generate-new-buffer (format " *lsp-org-mode: %s*" uri)))))
-    (puthash uri buffer lsp-org-mode-var--buffers)
-    (with-current-buffer buffer
-      (erase-buffer)
-      (insert text)
-      (unless (derived-mode-p 'org-mode)
-        (org-mode)
-        (buffer-disable-undo))
-      (lsp-org-mode-method--diagnostics uri))))
+         (previous (gethash uri lsp-org-mode-var--buffers))
+         (new (not (buffer-live-p previous)))
+         (buffer (if new
+                     (generate-new-buffer (format " *lsp-org-mode: %s*" uri))
+                   previous)))
+    (unwind-protect
+        (with-current-buffer buffer
+          (erase-buffer)
+          (insert text)
+          (when new
+            (org-mode)
+            (buffer-disable-undo))
+          (prog1 (lsp-org-mode-method--diagnostics uri)
+            (puthash uri buffer lsp-org-mode-var--buffers)))
+      (when (and new (not (eq buffer (gethash uri lsp-org-mode-var--buffers))))
+        (kill-buffer buffer)))))
 
 (defun lsp-org-mode-method--textDocument/didChange (params)
   "Apply the edits described by PARAMS in their given order."
@@ -151,8 +166,9 @@
   (let* ((uri (plist-get (plist-get params :textDocument) :uri))
          (buffer (gethash uri lsp-org-mode-var--buffers)))
     (when buffer
-      (kill-buffer buffer)
       (remhash uri lsp-org-mode-var--buffers)
+      (when (buffer-live-p buffer)
+        (kill-buffer buffer))
       (lsp-org-mode-method--publish-diagnostics uri []))))
 
 (defun lsp-org-mode-method--textDocument/foldingRange (params)
@@ -160,6 +176,13 @@
   (let ((uri (plist-get (plist-get params :textDocument) :uri)))
     (with-current-buffer (lsp-org-mode-method--document-buffer uri)
       (list :result (lsp-org-mode-subr--folding-ranges)))))
+
+(defun lsp-org-mode-method--textDocument/documentSymbol (params)
+  "Return outline symbols for the open document in PARAMS."
+  (let ((uri (plist-get (plist-get params :textDocument) :uri)))
+    (with-current-buffer (lsp-org-mode-method--document-buffer uri)
+      (list :result (lsp-org-mode-subr--document-symbols
+                     uri lsp-org-mode-var--hierarchical-symbols)))))
 
 (defun lsp-org-mode-method--textDocument/semanticTokens/full (params)
   "Return semantic tokens for the document in PARAMS."

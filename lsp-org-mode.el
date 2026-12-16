@@ -32,7 +32,8 @@
 
 (defconst lsp-org-mode--request-methods
   '("initialize" "textDocument/willSaveWaitUntil"
-    "textDocument/foldingRange" "textDocument/semanticTokens/full"
+    "textDocument/foldingRange" "textDocument/documentSymbol"
+    "textDocument/semanticTokens/full"
     "textDocument/completion" "completionItem/resolve"
     "textDocument/codeAction" "codeAction/resolve"))
 
@@ -44,7 +45,8 @@
 (defun lsp-org-mode--cli ()
   "Run the Org language server on the shared stdio transport."
   (let ((server (lsp-server-create))
-        (lsp-org-mode-var--buffers (make-hash-table :test #'equal)))
+        (lsp-org-mode-var--buffers (make-hash-table :test #'equal))
+        (lsp-org-mode-var--hierarchical-symbols nil))
     (dolist (method lsp-org-mode--request-methods)
       (let ((handler (intern (concat "lsp-org-mode-method--" method))))
         (lsp-server-register-method

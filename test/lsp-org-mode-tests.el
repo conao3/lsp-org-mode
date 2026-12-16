@@ -58,6 +58,85 @@
                        :result)
             [(:startLine 0 :endLine 3) (:startLine 1 :endLine 3)]))))
 
+(ert-deftest lsp-org-mode-test-folding-with-trailing-blank-lines ()
+  (dolist (ending '("" "\n" "\n  \n\t\n"))
+    (lsp-org-mode-tests--with-document
+        (concat "* Parent\n:PROPERTIES:\n:ID: test\n:END:\n\n"
+                "** Child\n#+name: example\n#+begin_example\nExample\n"
+                "#+end_example" ending)
+      (should
+       (equal (plist-get (lsp-org-mode-method--textDocument/foldingRange
+                          (list :textDocument document))
+                         :result)
+              [(:startLine 0 :endLine 9) (:startLine 1 :endLine 3)
+               (:startLine 5 :endLine 9) (:startLine 7 :endLine 9)])))))
+
+(ert-deftest lsp-org-mode-test-folding-without-multiline-elements ()
+  (lsp-org-mode-tests--with-document "* Single\n\n* Last\n "
+    (should (equal (plist-get (lsp-org-mode-method--textDocument/foldingRange
+                               (list :textDocument document))
+                              :result)
+                   []))))
+
+(ert-deftest lsp-org-mode-test-heading-symbols ()
+  (lsp-org-mode-tests--with-document "* TODO [#A] 日本語🌱 :tag:\n** Child\n\n* \n"
+    (let* ((lsp-org-mode-var--hierarchical-symbols t)
+           (request (list :textDocument document))
+           (reply (lsp-org-mode-method--textDocument/documentSymbol request))
+           (symbols (plist-get reply :result))
+           (parent (aref symbols 0)))
+      (should (= 2 (length symbols)))
+      (should (equal (plist-get parent :name) "日本語🌱"))
+      (should (equal (plist-get parent :selectionRange)
+                     '(:start (:line 0 :character 12) :end (:line 0 :character 17))))
+      (should (equal (plist-get (plist-get parent :range) :end)
+                     '(:line 1 :character 8)))
+      (should (equal (plist-get (aref (plist-get parent :children) 0) :name) "Child"))
+      (should (equal (plist-get (aref symbols 1) :name) "(untitled)"))
+      (let* ((lsp-org-mode-var--hierarchical-symbols nil)
+             (flat (plist-get (lsp-org-mode-method--textDocument/documentSymbol request)
+                              :result))
+             (child (aref flat 1)))
+        (should (= 3 (length flat)))
+        (should (equal (plist-get child :name) "Child"))
+        (should (equal (plist-get child :containerName) "日本語🌱"))
+        (should (equal (plist-get child :location)
+                       '(:uri "file:///test.org"
+                         :range (:start (:line 1 :character 3)
+                                 :end (:line 1 :character 8)))))))))
+
+(ert-deftest lsp-org-mode-test-open-error-does-not-leak-buffer ()
+  (let ((lsp-org-mode-var--buffers (make-hash-table :test #'equal))
+        buffer)
+    (cl-letf (((symbol-function 'lsp-org-mode-method--diagnostics)
+               (lambda (_uri)
+                 (setq buffer (current-buffer))
+                 (error "Simulated diagnosis failure"))))
+      (should-error (lsp-org-mode-method--textDocument/didOpen
+                     '(:textDocument (:uri "file:///broken.org" :text "* Heading")))))
+    (should (bufferp buffer))
+    (should-not (buffer-live-p buffer))
+    (should (zerop (hash-table-count lsp-org-mode-var--buffers)))))
+
+(ert-deftest lsp-org-mode-test-close-and-shutdown-release-distinct-buffers ()
+  (lsp-org-mode-tests--with-document "* First"
+    (let* ((uri (plist-get document :uri))
+           (other-uri "file:///別🌱.org")
+           (first (lsp-org-mode-method--document-buffer uri)))
+      (lsp-org-mode-method--textDocument/didOpen
+       (list :textDocument (list :uri other-uri :text "* Second")))
+      (let* ((second (lsp-org-mode-method--document-buffer other-uri))
+             (notices (lsp-org-mode-method--textDocument/didClose
+                       (list :textDocument document))))
+        (should (equal (plist-get (car notices) :params)
+                       '(:uri "file:///test.org" :diagnostics [])))
+        (should-not (buffer-live-p first))
+        (should (buffer-live-p second))
+        (should-error (lsp-org-mode-method--document-buffer uri))
+        (lsp-org-mode-method--shutdown nil)
+        (should-not (buffer-live-p second))
+        (should (zerop (hash-table-count lsp-org-mode-var--buffers)))))))
+
 (ert-deftest lsp-org-mode-test-token-positions ()
   (with-temp-buffer
     (insert "日🌱\tfoo\nbar\n")

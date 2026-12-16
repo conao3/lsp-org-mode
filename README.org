@@ -15,7 +15,8 @@ This project brings the power of Emacs' org-mode parsing capabilities to any LSP
 ** Features
 
 - *Semantic Tokens*: Highlight Org syntax and supported source block faces
-- *Folding Ranges*: Collapse Org headings and source blocks
+- *Folding Ranges*: Collapse Org headings, drawers, and blocks such as source, example, and quote blocks
+- *Document Symbols*: Navigate Org headings in your editor's outline or symbol picker
 - *Code Actions*: Align Org tables
 - *Completions*: Complete language names in =#+begin_src= headers
 - *Diagnostics*: Report malformed blocks and missing source languages
@@ -70,10 +71,15 @@ The launcher forwards JSON-RPC messages to batch Emacs, which uses the Org
 version bundled with that Emacs. Set =EMACS= to an alternate executable to
 choose a different installation.
 
+Document symbols include nested headings when the client supports hierarchical
+symbols. Other clients receive a flat list with parent names. All document
+positions use UTF-16 code units; stdio message lengths are UTF-8 byte counts.
+
 ** Development
 
 Run =make check= to check docstrings, byte-compile, and run the Elisp and
-stdio protocol tests. Run =make clean= before switching Emacs versions.
+stdio protocol tests. The checks work offline once the submodule is present.
+Run =make clean= before switching Emacs versions.
 
 ** License
 
