@@ -105,6 +105,41 @@
                          :range (:start (:line 1 :character 3)
                                  :end (:line 1 :character 8)))))))))
 
+(ert-deftest lsp-org-mode-test-open-preserves-text-with-startup-options ()
+  (let ((text "#+STARTUP: align\n| a | b|\n| xxx|y |\n"))
+    (lsp-org-mode-tests--with-document text
+      (should (equal (with-current-buffer
+                         (lsp-org-mode-method--document-buffer (plist-get document :uri))
+                       (buffer-string))
+                     text)))))
+
+(ert-deftest lsp-org-mode-test-open-with-remote-setup-file ()
+  (cl-letf (((symbol-function 'url-retrieve-synchronously)
+             (lambda (&rest _) (ert-fail "Remote setup file was requested"))))
+    (lsp-org-mode-tests--with-document
+        "#+SETUPFILE: https://example.invalid/setup.org\n* Heading\n"
+      (should (equal (plist-get (aref (plist-get
+                                       (lsp-org-mode-method--textDocument/documentSymbol
+                                        (list :textDocument document))
+                                       :result)
+                                      0)
+                                :name)
+                     "Heading")))))
+
+(ert-deftest lsp-org-mode-test-open-with-local-setup-file ()
+  (let ((setup-file (make-temp-file "lsp-org-mode-" nil ".org" "#+TODO: OPEN | CLOSED\n")))
+    (unwind-protect
+        (lsp-org-mode-tests--with-document
+            (format "#+SETUPFILE: %s\n* OPEN Heading\n" setup-file)
+          (should (equal (plist-get (aref (plist-get
+                                           (lsp-org-mode-method--textDocument/documentSymbol
+                                            (list :textDocument document))
+                                           :result)
+                                          0)
+                                    :name)
+                         "Heading")))
+      (delete-file setup-file))))
+
 (ert-deftest lsp-org-mode-test-open-error-does-not-leak-buffer ()
   (let ((lsp-org-mode-var--buffers (make-hash-table :test #'equal))
         buffer)

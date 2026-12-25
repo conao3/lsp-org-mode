@@ -25,6 +25,7 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'ffap)
 (require 'org)
 (require 'org-element)
 (require 'org-lint)
@@ -105,6 +106,19 @@
                         :severity 2 :source "Org" :message (cadr report))))
               reports)))))
 
+(defun lsp-org-mode-method--start-org-mode ()
+  "Enable `org-mode' without changing the text or reading remote files.
+Read in-buffer settings and local setup files, but ignore remote setup
+files and startup options that act on the buffer."
+  (let ((org-inhibit-startup t)
+        (file-contents (symbol-function 'org-file-contents)))
+    (cl-letf (((symbol-function 'org-file-contents)
+               (lambda (file &rest args)
+                 (unless (or (string-match-p ffap-url-regexp file)
+                             (file-remote-p file))
+                   (apply file-contents file args)))))
+      (org-mode))))
+
 (defun lsp-org-mode-method--textDocument/didOpen (params)
   "Open the Org document described by PARAMS."
   (let* ((document (plist-get params :textDocument))
@@ -120,7 +134,7 @@
           (erase-buffer)
           (insert text)
           (when new
-            (org-mode)
+            (lsp-org-mode-method--start-org-mode)
             (buffer-disable-undo))
           (prog1 (lsp-org-mode-method--diagnostics uri)
             (puthash uri buffer lsp-org-mode-var--buffers)))
