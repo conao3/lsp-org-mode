@@ -137,9 +137,8 @@ files and startup options that act on the buffer."
         (with-current-buffer buffer
           (erase-buffer)
           (insert text)
-          (when new
-            (lsp-org-mode-method--start-org-mode)
-            (buffer-disable-undo))
+          (lsp-org-mode-method--start-org-mode)
+          (when new (buffer-disable-undo))
           (prog1 (lsp-org-mode-method--diagnostics uri)
             (puthash uri buffer lsp-org-mode-var--buffers)))
       (when (and new (not (eq buffer (gethash uri lsp-org-mode-var--buffers))))
@@ -165,6 +164,8 @@ files and startup options that act on the buffer."
                (erase-buffer))
              (insert text)))
          (plist-get params :contentChanges)))
+      ;; Recompute in-buffer TODO settings once after the entire edit batch.
+      (lsp-org-mode-method--start-org-mode)
       (lsp-org-mode-method--diagnostics uri))))
 
 (defun lsp-org-mode-method--textDocument/willSave (_params)

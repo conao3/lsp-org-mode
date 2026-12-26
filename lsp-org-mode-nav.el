@@ -133,10 +133,12 @@
          ((and (not (file-remote-p file)) (file-regular-p file) (file-readable-p file))
           (with-temp-buffer
             (when target
-              ;; Parse without visiting the file or processing startup settings.
-              (org-mode)
               (let ((file-name-handler-alist nil))
-                (insert-file-contents file)))
+                (insert-file-contents file))
+              ;; Honor inline settings without following setup files.
+              (let ((org-inhibit-startup t))
+                (cl-letf (((symbol-function 'org-file-contents) #'ignore))
+                  (org-mode))))
             (lsp-org-mode-nav--destination
              (concat "file://" (mapconcat #'url-hexify-string
                                           (split-string file "/") "/"))
@@ -184,7 +186,9 @@
        (if (eq (car key) 'id)
            (string-match-p "\\`[[:alnum:]_.-]+\\'" text)
          (let ((heading (concat "* " text)))
-           (and (not (string-match-p "\\`[#*~/]\\|\\`\\.\\.?/\\|:" text))
+           (and (let ((case-fold-search nil))
+                  (not (string-match-p lsp-org-mode-subr--comment-prefix text)))
+                (not (string-match-p "\\`[#*~/]\\|\\`\\.\\.?/\\|:" text))
                 (string-match org-complex-heading-regexp heading)
                 (equal text (match-string 4 heading)))))))
 

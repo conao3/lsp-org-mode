@@ -117,13 +117,23 @@ Exclude blank lines after ELEMENT, including an empty final line at EOF."
   (let ((title (org-element-property :raw-value heading)))
     (if (string-empty-p title) "(untitled)" title)))
 
+(defconst lsp-org-mode-subr--comment-prefix
+  (rx string-start "COMMENT" (or (+ (any " \t")) string-end))
+  "Match an Org comment marker at the start of a heading title.")
+
 (defun lsp-org-mode-subr--title-bounds (heading)
   "Return the start and end of the nonempty title of HEADING."
   (save-excursion
     (goto-char (org-element-property :begin heading))
-    (when (and (looking-at org-complex-heading-regexp) (match-beginning 4)
-               (< (match-beginning 4) (match-end 4)))
-      (cons (match-beginning 4) (match-end 4)))))
+    (when (and (looking-at org-complex-heading-regexp) (match-beginning 4))
+      (let ((start (match-beginning 4))
+            (end (match-end 4))
+            (case-fold-search nil))
+        (when (and (org-element-property :commentedp heading)
+                   (string-match lsp-org-mode-subr--comment-prefix
+                                 (match-string-no-properties 4)))
+          (setq start (+ start (match-end 0))))
+        (when (< start end) (cons start end))))))
 
 (defun lsp-org-mode-subr--heading-selection (heading)
   "Return the selection range for the title of HEADING."
@@ -156,7 +166,7 @@ Exclude blank lines after ELEMENT, including an empty final line at EOF."
 (defun lsp-org-mode-subr--document-symbols (uri hierarchical)
   "Return Org heading symbols for URI.
 When HIERARCHICAL is non-nil, nest symbols by their outline structure."
-  (let ((tree (org-element-parse-buffer)))
+  (let ((tree (org-element-parse-buffer (and hierarchical 'headline))))
     (if hierarchical
         (lsp-org-mode-subr--hierarchical-symbols tree)
       (vconcat

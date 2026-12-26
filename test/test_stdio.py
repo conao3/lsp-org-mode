@@ -94,6 +94,36 @@ class StdioTest(unittest.TestCase):
         self.assertEqual(self.query("documentSymbol"), [])
         self.assertEqual(self.query("foldingRange"), [])
 
+    def test_changed_todo_settings(self):
+        self.open_org("* OPEN Task")
+        for change, name, span in [
+            ({"range": self.span(0, 0, 0), "text": "#+TODO: OPEN | CLOSED\n"},
+             "Task", self.span(1, 7, 11)),
+            ({"text": "* OPEN Task"}, "OPEN Task", self.span(0, 2, 11)),
+        ]:
+            self.send("textDocument/didChange", {
+                "textDocument": self.document, "contentChanges": [change],
+            })
+            self.assertEqual(self.diagnostics(), [])
+            symbol, = self.query("documentSymbol")
+            self.assertEqual((symbol["name"], symbol["selectionRange"]), (name, span))
+
+    def test_comment_marker_is_not_a_title(self):
+        self.open_org("* Foo\n[[Foo]]\n* COMMENT Bar :tag:\n:PROPERTIES:\n"
+                      ":CUSTOM_ID: old\n:END:\n[[*Bar]] [[COMMENT Bar]]")
+        for name in ("COMMENT", "COMMENT New"):
+            self.query("rename", 1, 2, newName=name, error=True)
+        title = self.span(2, 10, 13)
+        self.assertIsNone(self.query("prepareRename", 2, 2))
+        self.assertEqual(self.query("prepareRename", 2, 10),
+                         {"placeholder": "Bar", "range": title})
+        self.assertEqual(self.query("documentSymbol")[1]["selectionRange"], title)
+        self.assertEqual(self.query("definition", 6, 3)["range"], title)
+        self.assertIsNone(self.query("definition", 6, 12))
+        edits = self.query("rename", 6, 3, newName="Commentary")["changes"][self.uri]
+        self.assertEqual([e["range"] for e in edits], [title, self.span(6, 3, 6)])
+        self.query("rename", 4, 12, newName="COMMENT")
+
     def test_rejected_renames(self):
         self.open_org("* Same\n* Same\n[[*Same]]\n* Other\n:PROPERTIES:\n"
                       ":CUSTOM_ID: abc\n:END:\n* Last\n:PROPERTIES:\n:CUSTOM_ID: xyz\n:END:")
@@ -120,11 +150,11 @@ class StdioTest(unittest.TestCase):
             self.uri = (root / "main file.org").as_uri()
             self.document = {"uri": self.uri}
             target = root / "other 🌱.org"
-            target.write_text("* Disk\n", encoding="utf-8")
+            target.write_text("#+TODO: OPEN | CLOSED\n* OPEN Disk\n", encoding="utf-8")
             self.open_org("[[file:other 🌱.org]]\n[[file:other 🌱.org::*Disk]]\n"
                           "[[file:other 🌱.org::#live]]\n[[file:missing.org]]\n"
                           "[[file:/ssh:host:/tmp/test.org]]")
-            for line, span in [(0, self.span(0, 0, 0)), (1, self.span(0, 2, 6))]:
+            for line, span in [(0, self.span(0, 0, 0)), (1, self.span(1, 7, 11))]:
                 self.assertEqual(self.query("definition", line, 4),
                                  {"uri": target.as_uri(), "range": span})
             for line in (2, 3, 4):

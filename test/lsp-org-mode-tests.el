@@ -78,6 +78,16 @@
                               :result)
                    []))))
 
+(ert-deftest lsp-org-mode-test-hierarchical-symbol-parity ()
+  (with-temp-buffer
+    (insert "#+TODO: OPEN | CLOSED\n* OPEN [#A] COMMENT 親🌱 :tag:\n"
+            ":PROPERTIES:\n:CUSTOM_ID: top\n:END:\n*** Child\n"
+            "#+begin_src text\nbody\n#+end_src\n* \n* Last")
+    (org-mode)
+    (should (equal (lsp-org-mode-subr--document-symbols "u" t)
+                   (lsp-org-mode-subr--hierarchical-symbols
+                    (org-element-parse-buffer))))))
+
 (ert-deftest lsp-org-mode-test-heading-symbols ()
   (lsp-org-mode-tests--with-document "* TODO [#A] 日本語🌱 :tag:\n** Child\n\n* \n"
     (let* ((lsp-org-mode-var--hierarchical-symbols t)
