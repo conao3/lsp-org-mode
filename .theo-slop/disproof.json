@@ -1,0 +1,105 @@
+{
+  "stage": 2,
+  "auditor_commit": "b9686ef142cab62c23bc00cf819f2a8f74b699fe",
+  "summary": {
+    "survived": 4,
+    "disproved": 1,
+    "vetoed": 0
+  },
+  "workflow_actions_lock_needed": false,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "Stale TODO settings after edits",
+      "location": "lsp-org-mode-method.el:126-168",
+      "verdict": "survived",
+      "evidence": "A full replacement might bypass the advertised incremental path. I also inserted `#+TODO: OPEN | CLOSED` and a newline at (0,0) above `* OPEN Task` using a zero-width range. Both changes left the hierarchical symbol `OPEN Task` at line 1, columns 2-11. Closing and reopening identical text produced `Task` at 7-11. Diagnostics ran after each change. Only a new buffer calls `--start-org-mode`. Both symbol formats share the title extraction in lsp-org-mode-subr.el:115-169.",
+      "scope": "Test directive addition and removal through didChange. Preserve startup suppression and local setup support covered by test/lsp-org-mode-tests.el:117-148. A second didOpen without close is unnecessary to establish this bug."
+    },
+    {
+      "id": "F2",
+      "title": "Definition misses a closed file's custom TODO heading",
+      "location": "lsp-org-mode-nav.el:117-155",
+      "verdict": "survived",
+      "evidence": "Open buffers intentionally take precedence (README.org:82-86). To rule out unsaved changes, I kept the F1 target bytes identical. From `[[file:dest.org::*Task]]` at (0,4), definition returned null on disk and line 1, columns 7-11 after didOpen. The disk branch enables Org before insertion. The live branch parses text initialized with its directives. The local file test in test/test_stdio.py:117-140 uses different contents and a plain disk heading.",
+      "scope": "Keep exact matching, open-buffer precedence and plain file links. Honor inline TODO declarations without enabling startup actions or additional file reads."
+    },
+    {
+      "id": "F3",
+      "title": "Title rename changes subtree export",
+      "location": "lsp-org-mode-nav.el:43-54,179-209 and lsp-org-mode-subr.el:120-127",
+      "verdict": "survived",
+      "evidence": "For `* Foo`, `[[Foo]]`, `** Child` on successive lines, rename at (0,2) accepted `COMMENT Bar` for columns 2-5 on both first lines. With both edits applied, prepareRename included the marker at 2-13 while documentSymbol named only `Bar`. Org ASCII body export included Child before and was empty after. Group 4 of org-complex-heading-regexp passes validation despite the semantic change. The rejection cases in test/test_stdio.py:97-114 and test/lsp-org-mode-tests.el:208-220 cover TODO but miss COMMENT.",
+      "scope": "Preserve existing comment status and title-only ranges. Check both directions, ordinary titles like Commentary, exact link destinations and separate CUSTOM_ID handling. Keep error -32602 for invalid renames."
+    },
+    {
+      "id": "P1",
+      "title": "Headline-only parsing for hierarchical symbols",
+      "location": "lsp-org-mode-subr.el:138-162",
+      "verdict": "survived",
+      "evidence": "The recursive walker consumes direct headlines and computes ends from buffer positions. Full result vectors matched on the stress fixture and on skipped levels, Unicode, priorities, tags, empty headings, COMMENT, custom TODO, properties, source blocks and missing final newline. Alternating order still cleared the threshold.",
+      "scope": "Limit the claim to hierarchical documentSymbol on the measured fixture. Verify parity across supported Org versions before adoption. Keep flat parent names, diagnostics, folding and navigation unchanged."
+    },
+    {
+      "id": "CI1",
+      "title": "Cancel superseded workflow runs",
+      "location": ".github/workflows/ci.yml:3-22",
+      "verdict": "disproved",
+      "evidence": "Push and pull_request each run six versions. Grouping by event leaves cross-event runs separate. The five sequential baseline runs measure no overlap. Six times 3.048267102 seconds estimates local aggregate work only. Same-event savings can be zero and cancellation drops earlier commit validation.",
+      "scope": "No verified CI win. Leave workflow and actions.lock unchanged. No evidence supports caching or timeout changes for normal execution."
+    }
+  ],
+  "benchmark": {
+    "id": "P1",
+    "order": "Alternating AB and BA starting AB, normalized below as [full, headline] ns",
+    "pairs": [
+      [
+        300251548,
+        43003468
+      ],
+      [
+        283256593,
+        17345428
+      ],
+      [
+        273453426,
+        17783223
+      ],
+      [
+        295217815,
+        18833190
+      ],
+      [
+        271857513,
+        18105151
+      ],
+      [
+        301009819,
+        17736193
+      ],
+      [
+        307818398,
+        19579889
+      ],
+      [
+        272591892,
+        17167032
+      ],
+      [
+        274148757,
+        15928652
+      ],
+      [
+        273864548,
+        16434596
+      ]
+    ],
+    "geometric_mean": 14.7918,
+    "lower_95": 12.217
+  },
+  "victim_sleep": "No sleep candidate. Preserve response readiness deadlines and bounded process waits.",
+  "tests": {
+    "ert": 16,
+    "stdio": 8
+  }
+}
