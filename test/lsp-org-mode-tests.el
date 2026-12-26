@@ -205,4 +205,28 @@
                        (buffer-string))
                      "| 日 | a|\n| x|🌱 |\n")))))
 
+(ert-deftest lsp-org-mode-test-rename-validation ()
+  (with-temp-buffer
+    (org-mode)
+    (dolist (invalid '("TODO X" " X" "X " "a\nb" "x\ty" "a[b" "a]b" "a\\b"
+                       "#id" "*title" "../path" "https://example.org" ""))
+      (should-not (lsp-org-mode-nav--valid-p '(title . "x") invalid)))
+    (should (lsp-org-mode-nav--valid-p '(title . "x") "日本語 🌱"))
+    (should (lsp-org-mode-nav--valid-p '(id . "x") "v2.0-a_b"))
+    (should-not (lsp-org-mode-nav--valid-p '(id . "x") "a b"))))
+
+(ert-deftest lsp-org-mode-test-duplicate-ids-and-title-links ()
+  (lsp-org-mode-tests--with-document
+      (concat "* See [[#same][text]]\n:PROPERTIES:\n:custom_id: same\n:END:\n"
+              "* Other\n:PROPERTIES:\n:CUSTOM_ID: same\n:END:\n")
+    (with-current-buffer (lsp-org-mode-method--document-buffer (plist-get document :uri))
+      (goto-char (point-min))
+      (search-forward "See")
+      (should-not (lsp-org-mode-nav--prepare nil nil))
+      (search-forward "#s")
+      (should-not (lsp-org-mode-nav--definition "file:///test.org" nil))
+      (should-not (lsp-org-mode-nav--prepare nil nil))
+      (search-forward "custom_id: s")
+      (should-not (lsp-org-mode-nav--prepare nil nil)))))
+
 ;;; lsp-org-mode-tests.el ends here

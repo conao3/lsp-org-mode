@@ -33,6 +33,7 @@
 (defconst lsp-org-mode--request-methods
   '("initialize" "textDocument/willSaveWaitUntil"
     "textDocument/foldingRange" "textDocument/documentSymbol"
+    "textDocument/definition" "textDocument/prepareRename" "textDocument/rename"
     "textDocument/semanticTokens/full"
     "textDocument/completion" "completionItem/resolve"
     "textDocument/codeAction" "codeAction/resolve"))

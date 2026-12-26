@@ -117,13 +117,22 @@ Exclude blank lines after ELEMENT, including an empty final line at EOF."
   (let ((title (org-element-property :raw-value heading)))
     (if (string-empty-p title) "(untitled)" title)))
 
-(defun lsp-org-mode-subr--heading-selection (heading)
-  "Return the selection range for the title of HEADING."
+(defun lsp-org-mode-subr--title-bounds (heading)
+  "Return the start and end of the nonempty title of HEADING."
   (save-excursion
     (goto-char (org-element-property :begin heading))
-    (if (and (looking-at org-complex-heading-regexp) (match-beginning 4))
-        (lsp-org-mode-subr--encode-range (match-beginning 4) (match-end 4))
-      (lsp-org-mode-subr--encode-range (point) (line-end-position)))))
+    (when (and (looking-at org-complex-heading-regexp) (match-beginning 4)
+               (< (match-beginning 4) (match-end 4)))
+      (cons (match-beginning 4) (match-end 4)))))
+
+(defun lsp-org-mode-subr--heading-selection (heading)
+  "Return the selection range for the title of HEADING."
+  (let ((bounds (lsp-org-mode-subr--title-bounds heading)))
+    (if bounds
+        (lsp-org-mode-subr--encode-range (car bounds) (cdr bounds))
+      (save-excursion
+        (goto-char (org-element-property :begin heading))
+        (lsp-org-mode-subr--encode-range (point) (line-end-position))))))
 
 (defun lsp-org-mode-subr--hierarchical-symbols (tree)
   "Return document symbols for the direct headings in TREE."

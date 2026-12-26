@@ -16,6 +16,8 @@ This project brings the power of Emacs' org-mode parsing capabilities to any LSP
 
 - *Semantic Tokens*: Highlight Org syntax and supported source block faces
 - *Folding Ranges*: Collapse Org headings, drawers, and blocks such as source, example, and quote blocks
+- *Go to Definition*: Follow Org links to headings, custom IDs, and local files
+- *Rename*: Edit a heading title or custom ID and its internal links together
 - *Document Symbols*: Navigate Org headings in your editor's outline or symbol picker
 - *Code Actions*: Align Org tables
 - *Completions*: Complete language names in =#+begin_src= headers
@@ -74,6 +76,21 @@ choose a different installation.
 Document symbols include nested headings when the client supports hierarchical
 symbols. Other clients receive a flat list with parent names. All document
 positions use UTF-16 code units; stdio message lengths are UTF-8 byte counts.
+
+** Link navigation and rename
+
+Go to Definition follows =[[*Title]]=, =[[Title]]= and =[[#custom-id]]= to
+unique, exact matches in the current document. Local file links such as
+=[[file:notes.org]]= open at the start of the file. Append =::*Title= or
+=::#custom-id= to select a destination. Relative paths use the source file's
+directory. Open buffers take precedence over files on disk.
+
+Start Rename on a heading title, a =CUSTOM_ID= value, or the name in an
+internal link. The edit covers that name and matching link targets in the
+same document. It preserves link descriptions, TODO keywords, tags, and
+file links. Titles and IDs are independent. Use letters, digits, dots,
+underscores, or hyphens for new IDs. Ambiguous names, conflicting names,
+and titles containing bracket links cannot be renamed.
 
 ** Development
 

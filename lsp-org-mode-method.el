@@ -32,6 +32,7 @@
 (require 'org-src)
 (require 'lsp-org-mode-var)
 (require 'lsp-org-mode-subr)
+(require 'lsp-org-mode-nav)
 (require 'lsp-server-position)
 
 (defun lsp-org-mode-method--initialize (params)
@@ -42,6 +43,8 @@
            :completionProvider (:triggerCharacters [" "])
            :codeActionProvider (:resolveProvider t)
            :foldingRangeProvider t
+           :definitionProvider t
+           :renameProvider (:prepareProvider t)
            :documentSymbolProvider t)))
     (setq lsp-org-mode-var--hierarchical-symbols
           (eq t (plist-get (plist-get client :documentSymbol)
@@ -198,6 +201,26 @@ files and startup options that act on the buffer."
     (with-current-buffer (lsp-org-mode-method--document-buffer uri)
       (list :result (lsp-org-mode-subr--document-symbols
                      uri lsp-org-mode-var--hierarchical-symbols)))))
+
+(defun lsp-org-mode-method--navigation (params action)
+  "Run ACTION at the document position in PARAMS."
+  (let ((uri (plist-get (plist-get params :textDocument) :uri)))
+    (with-current-buffer (lsp-org-mode-method--document-buffer uri)
+      (save-excursion
+        (goto-char (lsp-server-position-to-point (plist-get params :position)))
+        (list :result (or (funcall action uri params) :null))))))
+
+(defun lsp-org-mode-method--textDocument/definition (params)
+  "Resolve the Org link in PARAMS."
+  (lsp-org-mode-method--navigation params #'lsp-org-mode-nav--definition))
+
+(defun lsp-org-mode-method--textDocument/prepareRename (params)
+  "Return the editable name at the position in PARAMS."
+  (lsp-org-mode-method--navigation params #'lsp-org-mode-nav--prepare))
+
+(defun lsp-org-mode-method--textDocument/rename (params)
+  "Build edits for the name and its references in PARAMS."
+  (lsp-org-mode-method--navigation params #'lsp-org-mode-nav--rename))
 
 (defun lsp-org-mode-method--textDocument/semanticTokens/full (params)
   "Return semantic tokens for the document in PARAMS."

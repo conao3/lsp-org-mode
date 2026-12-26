@@ -23,7 +23,7 @@
   - [ ] notebookDocument/didClose
 - Language Features
   - [ ] textDocument/declaration
-  - [ ] textDocument/definition
+  - [X] textDocument/definition
   - [ ] textDocument/typeDefinition
   - [ ] textDocument/implementation
   - [ ] textDocument/references
@@ -67,8 +67,8 @@
   - [ ] textDocument/formatting
   - [ ] textDocument/rangeFormatting
   - [ ] textDocument/onTypeFormatting
-  - [ ] textDocument/rename
-  - [ ] textDocument/prepareRename
+  - [X] textDocument/rename
+  - [X] textDocument/prepareRename
   - [ ] textDocument/linkedEditingRange
 - Workspace Features
   - [ ] workspace/symbol

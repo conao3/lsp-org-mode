@@ -5,11 +5,140 @@ import os
 from pathlib import Path
 import select
 import subprocess
+from tempfile import TemporaryDirectory
 import time
 import unittest
 
 
 class StdioTest(unittest.TestCase):
+    def open_org(self, text):
+        self.send("initialize", {"capabilities": {"textDocument": {
+            "documentSymbol": {"hierarchicalDocumentSymbolSupport": True},
+        }}}, 1)
+        caps = self.result(1)["capabilities"]
+        for feature in ("documentSymbol", "foldingRange", "definition"):
+            self.assertTrue(caps[feature + "Provider"])
+        self.assertTrue(caps["renameProvider"]["prepareProvider"])
+        self.send("initialized", {})
+        self.send("textDocument/didOpen", {"textDocument": {
+            **self.document, "text": text,
+        }})
+        self.assertEqual(self.diagnostics(), [])
+
+    def query(self, method, line=0, character=0, error=False, **extra):
+        params = {"textDocument": self.document, **extra}
+        if method not in ("documentSymbol", "foldingRange"):
+            params["position"] = {"line": line, "character": character}
+        self.send("textDocument/" + method, params, 2)
+        if error:
+            self.assertEqual(self.receive()["error"]["code"], -32602)
+        else:
+            return self.result(2)
+
+    @staticmethod
+    def span(line, start, end):
+        return {"start": {"line": line, "character": start},
+                "end": {"line": line, "character": end}}
+
+    def test_outline_and_drawers(self):
+        self.open_org("* TODO 親🌱 :tag:\n:PROPERTIES:\n:CUSTOM_ID: top\n:END:\n"
+                      "*** Child\n:LOGBOOK:\ntext\n:END:\n"
+                      "#+begin_src text\n[[#top]]\n#+end_src\n\n* Last")
+        parent, sibling = self.query("documentSymbol")
+        self.assertEqual(parent["name"], "親🌱")
+        self.assertEqual(parent["selectionRange"], self.span(0, 7, 10))
+        self.assertEqual(parent["children"][0]["name"], "Child")
+        self.assertEqual(sibling["name"], "Last")
+        self.assertEqual(self.query("foldingRange"), [
+            {"startLine": start, "endLine": end}
+            for start, end in [(0, 10), (1, 3), (4, 10), (5, 7), (8, 10)]
+        ])
+        self.assertIsNone(self.query("definition", 9, 4))
+
+    def test_internal_links_and_rename(self):
+        self.open_org("* TODO A🌱 :tag:\r\n:PROPERTIES:\r\n:CUSTOM_ID: old\r\n:END:\r\n"
+                      "[[*A🌱][label]] [[A🌱]]\n🌱 [[#old][old]] [[#old]] [[#older]]\n"
+                      "#+begin_src text\n[[#old]] [[A🌱]]\n#+end_src\n"
+                      "# [[#old]]\n[[https://example.org]]")
+        title = self.span(0, 7, 10)
+        custom_id = self.span(2, 12, 15)
+        for line, column, target in [(4, 9, title), (4, 19, title), (5, 7, custom_id)]:
+            self.assertEqual(self.query("definition", line, column),
+                             {"uri": self.uri, "range": target})
+        for line, column in [(5, 28), (7, 4), (9, 6), (10, 7), (0, 2)]:
+            self.assertIsNone(self.query("definition", line, column))
+            self.assertIsNone(self.query("prepareRename", line, column))
+        for line, column in [(4, 10), (5, 12), (0, 13), (2, 3)]:
+            self.assertIsNone(self.query("prepareRename", line, column))
+        for line, column, span, name in [
+            (0, 7, title, "A🌱"), (2, 13, custom_id, "old"),
+            (4, 3, self.span(4, 3, 6), "A🌱"), (5, 7, self.span(5, 6, 9), "old"),
+        ]:
+            self.assertEqual(self.query("prepareRename", line, column),
+                             {"range": span, "placeholder": name})
+        for line, column, name, spans in [
+            (5, 7, "new-id", [custom_id, self.span(5, 6, 9), self.span(5, 20, 23)]),
+            (0, 7, "New title", [title, self.span(4, 3, 6), self.span(4, 18, 21)]),
+        ]:
+            self.assertEqual(self.query("rename", line, column, newName=name),
+                             {"changes": {self.uri: [
+                                 {"range": span, "newText": name} for span in spans
+                             ]}})
+        # Requests leave the document unchanged until the client sends edits.
+        self.assertEqual(self.query("definition", 5, 7)["range"], custom_id)
+        self.send("textDocument/didChange", {
+            "textDocument": self.document, "contentChanges": [{"text": "[[#old]]"}],
+        })
+        self.assertEqual(self.diagnostics(), [])
+        self.assertIsNone(self.query("definition", 0, 3))
+        self.assertEqual(self.query("documentSymbol"), [])
+        self.assertEqual(self.query("foldingRange"), [])
+
+    def test_rejected_renames(self):
+        self.open_org("* Same\n* Same\n[[*Same]]\n* Other\n:PROPERTIES:\n"
+                      ":CUSTOM_ID: abc\n:END:\n* Last\n:PROPERTIES:\n:CUSTOM_ID: xyz\n:END:")
+        self.assertIsNone(self.query("definition", 2, 4))
+        self.assertIsNone(self.query("prepareRename", 0, 2))
+        for line, col, bad in [(2, 4, "x"), (3, 2, "Last"), (5, 12, "xyz"),
+                               (5, 12, "two words"), (3, 2, "TODO Danger"),
+                               (3, 2, "a]b"), (3, 2, "a\nb"), (3, 2, "")]:
+            with self.subTest(bad=bad):
+                self.query("rename", line, col, error=True, newName=bad)
+
+    def test_explicit_targets_take_precedence(self):
+        self.open_org("* Here\n[[Here]] [[*Here]]\n<<Here>> <<Taken>>")
+        self.assertIsNone(self.query("definition", 1, 3))
+        self.assertIsNone(self.query("prepareRename", 1, 3))
+        self.query("rename", 0, 2, error=True, newName="Taken")
+        edits = self.query("rename", 1, 12, newName="There")["changes"][self.uri]
+        self.assertEqual([e["range"] for e in edits],
+                         [self.span(0, 2, 6), self.span(1, 12, 16)])
+
+    def test_local_files(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.uri = (root / "main file.org").as_uri()
+            self.document = {"uri": self.uri}
+            target = root / "other 🌱.org"
+            target.write_text("* Disk\n", encoding="utf-8")
+            self.open_org("[[file:other 🌱.org]]\n[[file:other 🌱.org::*Disk]]\n"
+                          "[[file:other 🌱.org::#live]]\n[[file:missing.org]]\n"
+                          "[[file:/ssh:host:/tmp/test.org]]")
+            for line, span in [(0, self.span(0, 0, 0)), (1, self.span(0, 2, 6))]:
+                self.assertEqual(self.query("definition", line, 4),
+                                 {"uri": target.as_uri(), "range": span})
+            for line in (2, 3, 4):
+                self.assertIsNone(self.query("definition", line, 4))
+            self.send("textDocument/didOpen", {"textDocument": {
+                "uri": target.as_uri(),
+                "text": "* Buffer\n:PROPERTIES:\n:CUSTOM_ID: live\n:END:",
+            }})
+            self.assertEqual(self.receive()["params"]["uri"], target.as_uri())
+            self.assertIsNone(self.query("definition", 1, 4))
+            self.assertEqual(self.query("definition", 2, 4),
+                             {"uri": target.as_uri(), "range": self.span(2, 12, 16)})
+            self.assertIsNone(self.query("prepareRename", 2, 4))
+
     def setUp(self):
         executable = Path(__file__).resolve().parent.parent / "bin" / "lsp-org-mode"
         self.server = subprocess.Popen(
