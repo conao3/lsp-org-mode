@@ -1,0 +1,56 @@
+{
+  "base": "8708b565a5a621a80968803a9fa304e879fdf74d",
+  "submodule": "941a67021127dd1b475dd8a67be6eda5f5a934a8",
+  "environment": "Debian 13, temporary Emacs 30.1, Org 9.7.11, Python 3.12.14",
+  "command": "EMACS=/tmp/e30687/emacs make check",
+  "timing": "perf_counter_ns around each sequential subprocess including lint and byte compilation",
+  "counts_order": [
+    "ERT",
+    "stdio"
+  ],
+  "runs": [
+    {
+      "wall_ns": 3337594686,
+      "exit": 0,
+      "counts": [
+        16,
+        8
+      ]
+    },
+    {
+      "wall_ns": 3107642268,
+      "exit": 0,
+      "counts": [
+        16,
+        8
+      ]
+    },
+    {
+      "wall_ns": 3048267102,
+      "exit": 0,
+      "counts": [
+        16,
+        8
+      ]
+    },
+    {
+      "wall_ns": 2919134054,
+      "exit": 0,
+      "counts": [
+        16,
+        8
+      ]
+    },
+    {
+      "wall_ns": 2958623349,
+      "exit": 0,
+      "counts": [
+        16,
+        8
+      ]
+    }
+  ],
+  "median_wall_ns": 3048267102,
+  "total_tests": 120,
+  "flakes_observed": 0
+}

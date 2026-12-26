@@ -1,0 +1,37 @@
+8708b565a5a621a80968803a9fa304e879fdf74d
+bin/lsp-org-mode (no arguments, EMACS defaults to emacs)
+Python launcher -> vendor/lsp-server.el/bin/lsp-server-stdio -> Emacs -Q --batch
+Lisp entry lsp-org-mode--cli. No advertised public Lisp commands or options.
+Features provided: lsp-org-mode, lsp-org-mode-method, lsp-org-mode-nav,
+lsp-org-mode-subr, lsp-org-mode-var.
+
+LSP JSON-RPC stdio, Content-Length framing, UTF-16 positions
+Requests -> results
+initialize -> capabilities (openClose, incremental change 2)
+shutdown -> null
+textDocument/willSaveWaitUntil -> []
+textDocument/foldingRange -> FoldingRange[]
+textDocument/documentSymbol -> SymbolInformation[] or DocumentSymbol[] if hierarchical support
+textDocument/definition -> Location or null
+textDocument/prepareRename -> range and placeholder or null
+textDocument/rename -> WorkspaceEdit.changes or -32602
+textDocument/semanticTokens/full -> data (advertised with client semanticTokens)
+  types in order: keyword comment string function variable type
+  no modifiers
+textDocument/completion -> CompletionList (space trigger, source languages)
+completionItem/resolve -> unchanged item
+textDocument/codeAction -> CodeAction[] (Align table)
+codeAction/resolve -> CodeAction with edit
+
+Incoming notifications
+initialized
+$/setTrace
+textDocument/didOpen
+textDocument/didChange
+textDocument/didClose
+textDocument/willSave
+textDocument/didSave
+exit (shared transport)
+
+Outgoing notification
+textDocument/publishDiagnostics (Org block warnings on open/change, cleared on close)
