@@ -93,6 +93,15 @@ class StdioTest(unittest.TestCase):
         self.assertEqual(notification["params"]["uri"], self.uri)
         return notification["params"]["diagnostics"]
 
+    def test_null_shutdown_and_exit_params(self):
+        self.send("initialize", {"capabilities": {}}, 1)
+        self.result(1)
+        self.send("initialized", {})
+        self.send_body(b'{"jsonrpc":"2.0","id":2,"method":"shutdown","params":null}')
+        self.assertIsNone(self.result(2))
+        self.send_body(b'{"jsonrpc":"2.0","method":"exit","params":null}')
+        self.assertEqual(self.server.wait(timeout=10), 0)
+
     def test_org_session(self):
         self.send("initialize", {
             "capabilities": {"textDocument": {

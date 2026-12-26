@@ -114,7 +114,8 @@ files and startup options that act on the buffer."
         (file-contents (symbol-function 'org-file-contents)))
     (cl-letf (((symbol-function 'org-file-contents)
                (lambda (file &rest args)
-                 (unless (or (string-match-p ffap-url-regexp file)
+                 (unless (or (and ffap-url-regexp
+                                  (string-match-p ffap-url-regexp file))
                              (file-remote-p file))
                    (apply file-contents file args)))))
       (org-mode))))

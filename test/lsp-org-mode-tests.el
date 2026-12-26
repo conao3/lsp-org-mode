@@ -126,6 +126,13 @@
                                 :name)
                      "Heading")))))
 
+(ert-deftest lsp-org-mode-test-nil-ffap-url-regexp ()
+  (let ((ffap-url-regexp nil))
+    (cl-letf (((symbol-function 'org-file-contents) #'identity)
+              ((symbol-function 'org-mode)
+               (lambda () (org-file-contents "setup.org"))))
+      (should (equal (lsp-org-mode-method--start-org-mode) "setup.org")))))
+
 (ert-deftest lsp-org-mode-test-open-with-local-setup-file ()
   (let ((setup-file (make-temp-file "lsp-org-mode-" nil ".org" "#+TODO: OPEN | CLOSED\n")))
     (unwind-protect
